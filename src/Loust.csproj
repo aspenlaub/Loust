@@ -52,7 +52,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="TashClient" Version="2.0.2672.810" />
-    <PackageReference Include="VishizhukelNet" Version="2.0.2672.1039" />
+    <PackageReference Include="VishizhukelNet" Version="2.0.2687.1328" />
   </ItemGroup>
   <ItemGroup>
     <Compile Update="Properties\Resources.Designer.cs">
