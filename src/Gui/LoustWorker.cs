@@ -188,7 +188,7 @@ internal class LoustWorker(LoustWindow window, IContainer container, ITashAccess
             window.AnalysisResultBox.ScrollToEnd();
             if (!tryAgain) {
                 await brokenTestCaseRepository.RegisterAsync(scriptFileName, errorsAndInfos.Errors);
-                if (window.StopCheckBox.IsChecked == true) {
+                if (window.StopCheckBox.IsChecked == true || window.StopWhenBrokenCheckBox.IsChecked == true) {
                     p = new Paragraph(new Run(Properties.Resources.PleaseRunScriptRecoveryManually)) {
                         Foreground = Brushes.Yellow
                     };
