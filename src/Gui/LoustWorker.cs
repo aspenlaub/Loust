@@ -23,8 +23,8 @@ namespace Aspenlaub.Net.GitHub.CSharp.Loust.Gui;
 
 internal class LoustWorker(LoustWindow window, IContainer container, ITashAccessor tashAccessor, IFolderResolver folderResolver) {
     public async Task StartOrResumeAsync(bool showUncoveredOnly, bool oldestFirst,
-                                         bool broken, bool reTest, bool ignoreValidation,
-                                         bool ignoreUnitTest, bool ignoreBroken) {
+            bool broken, bool reTest, bool ignoreValidation,
+            bool ignoreUnitTest, bool ignoreBroken) {
         if (window.StatusConfirmedAt.Text == "") {
             MessageBox.Show(Properties.Resources.NotConnectedToTashYet, Properties.Resources.LoustWindowTitle, MessageBoxButton.OK, MessageBoxImage.Hand);
             return;
@@ -129,20 +129,22 @@ internal class LoustWorker(LoustWindow window, IContainer container, ITashAccess
 
             lastScriptFound = true;
             await File.WriteAllTextAsync(Constants.LastScriptFileName, shortName);
-            await ProcessScriptFile(brokenTestCaseRepository, runner, scriptFileName, shortName);
 
-            if (window.Abort) {
+            bool okay = await ProcessScriptFile(brokenTestCaseRepository, runner, scriptFileName, shortName);
+
+            if (window.Abort || window.StopWhenBrokenCheckBox.IsChecked == true && !okay) {
                 break;
             }
         }
     }
 
-    private async Task ProcessScriptFile(IBrokenTestCaseRepository brokenTestCaseRepository,
+    private async Task<bool> ProcessScriptFile(IBrokenTestCaseRepository brokenTestCaseRepository,
             IScriptRunner runner, string scriptFileName, string shortName) {
-        bool tryAgain;
+        bool tryAgain, okay;
         int attempts = await brokenTestCaseRepository.ContainsAsync(scriptFileName) ? 1 : 3;
         do {
             tryAgain = false;
+            okay = false;
             var p = new Paragraph(new Run(string.Format(Properties.Resources.RunningScript, shortName)));
             window.AnalysisResult.Blocks.Add(p);
             var errorsAndInfos = new ErrorsAndInfos();
@@ -153,6 +155,7 @@ internal class LoustWorker(LoustWindow window, IContainer container, ITashAccess
                 window.AnalysisResult.Blocks.Add(p);
                 window.AnalysisResultBox.ScrollToEnd();
                 await Task.Delay(TimeSpan.FromSeconds(5));
+                okay = true;
                 continue;
             }
 
@@ -165,11 +168,12 @@ internal class LoustWorker(LoustWindow window, IContainer container, ITashAccess
                 tryAgain = true;
                 window.Abort = false;
                 await Task.Delay(TimeSpan.FromSeconds(5));
+                okay = false;
                 continue;
             } 
 
             bool badRequest = errorsAndInfos.Errors.Any(e => e.Contains("BadRequest"));
-            tryAgain = --attempts > 0 && !badRequest && window.StopCheckBox.IsChecked != true;
+            tryAgain = --attempts > 0 && !badRequest && window.StopCheckBox.IsChecked != true && window.StopWhenBrokenCheckBox.IsChecked != true;
             IList<string> errors = errorsAndInfos.Errors;
             /*
                 if (tryAgain || StopCheckBox.IsChecked != true) {
@@ -190,7 +194,7 @@ internal class LoustWorker(LoustWindow window, IContainer container, ITashAccess
                     };
                     window.AnalysisResult.Blocks.Add(p);
                     window.AnalysisResultBox.ScrollToEnd();
-                    return;
+                    return false;
                 }
                 p = new Paragraph(new Run(Properties.Resources.StartScriptRecovery)) {
                     Foreground = Brushes.Yellow
@@ -230,7 +234,7 @@ internal class LoustWorker(LoustWindow window, IContainer container, ITashAccess
                 window.AnalysisResult.Blocks.Add(p);
                 window.AnalysisResultBox.ScrollToEnd();
                 window.Abort = true;
-                return;
+                return false;
             }
 
             p = new Paragraph(new Run(Properties.Resources.Restarting)) {
@@ -247,6 +251,8 @@ internal class LoustWorker(LoustWindow window, IContainer container, ITashAccess
             await Task.Delay(TimeSpan.FromSeconds(20));
             await Wait.UntilAsync(() => Task.FromResult(Process.GetProcessesByName(ControlledApplication.QualifiedName).Any()), TimeSpan.FromMinutes(1));
         } while (tryAgain && !window.Abort);
+
+        return okay;
     }
 
     private async Task<ControllableProcess> TryGetControllableProcess() {
